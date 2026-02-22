@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Analysis Result</title>
+    <link rel="stylesheet" href="/static/style.css">
+  </head>
+  <body>
+    <main>
+      <h1>Analysis Result</h1>
+      <p><strong>Input:</strong> {{ number }} {% if region %} (region: {{ region }}) {% endif %}</p>
+      {% if result.error %}
+        <p class="error">Error: {{ result.error }}</p>
+      {% else %}
+        <table>
+          <tbody>
+            {% for k, v in result.items() %}
+              <tr>
+                <th>{{ k }}</th>
+                <td>{{ v }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+
+      <p><a href="/">Back</a></p>
+    </main>
+  </body>
+</html>

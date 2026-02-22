@@ -1,0 +1,10 @@
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;margin:0;padding:0;background:#f7f7f9;color:#222}
+main{max-width:780px;margin:36px auto;padding:24px;background:#fff;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.06)}
+h1{margin-top:0}
+label{display:block;margin:8px 0}
+input{padding:8px;width:100%;box-sizing:border-box;margin-top:4px}
+button{padding:8px 12px;margin-top:12px}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th{text-align:left;padding:8px;background:#fafafa;border:1px solid #eee;width:200px}
+td{padding:8px;border:1px solid #eee}
+.error{color:#b00020}
