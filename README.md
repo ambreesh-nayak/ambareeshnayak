@@ -1,38 +1,31 @@
-# phonenumbers example
+# Phone number analyzer
 
-Quick example to detect/validate international phone numbers using `phonenumbers` (Google libphonenumber for Python).
+A small Python tool that validates international phone numbers with [`phonenumbers`](https://pypi.org/project/phonenumbers/), the Python port of Google's libphonenumber. It works as a library, a CLI and a Flask web app.
 
-Setup (macOS) — recommended using a virtual environment:
+## Setup
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python3 -m pip install -r requirements.txt
+pip install -r requirements.txt
 ```
 
-Run:
+## Use it
 
 ```bash
-python3 phonenumbers_example.py
+python3 cli.py          # interactive prompt
+python3 webapp.py       # web app and JSON API
+python3 -m pytest       # tests
 ```
 
-IDLE:
-- Open `phonenumbers_example.py` in IDLE and press F5 to run.
+`analyze(number, region=None)` returns the E.164, international and national formats, country, validity, number type, carrier and time zones. Pass a `region` code for local numbers, for example `analyze("020 7946 0018", "GB")`.
 
-Notes:
-- For local (no +) numbers pass a `region` ISO code to `analyze()`, e.g. `analyze('020 7946 0018', 'GB')`.
-- `is_possible_number()` checks length/format plausibility; `is_valid_number()` verifies validity for region/carrier.
+## Layout
 
-
-Project (end-to-end)
-- `phonenumbers_example.py`: core analyzer function `analyze(number, region=None)`
-- `cli.py`: interactive CLI for manual testing (run `python3 cli.py`)
-- `tests/test_analyze.py`: pytest test suite (run `pytest`)
-
-Run tests
-```bash
-cd /Users/ambareeshnayak
-. .venv/bin/activate
-python3 -m pip install -r requirements.txt
-pytest -q
-```
+| File | Purpose |
+|---|---|
+| `phonenumbers_example.py` | Core `analyze` function |
+| `incoming_processor.py` | Extracts a number from an incoming call record |
+| `webapp.py`, `templates/`, `static/` | Flask app |
+| `cli.py` | Command line interface |
+| `tests/` | pytest tests |
