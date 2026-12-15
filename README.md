@@ -18,7 +18,22 @@ python3 webapp.py       # web app and JSON API
 python3 -m pytest       # tests
 ```
 
-`analyze(number, region=None)` returns the E.164, international and national formats, country, validity, number type, carrier and time zones. Pass a `region` code for local numbers, for example `analyze("020 7946 0018", "GB")`.
+`analyze(number, region=None)` returns the E.164, international and national formats, region code, country, validity, number type, carrier and time zones. Pass a `region` code for local numbers, for example `analyze("020 7946 0018", "GB")`.
+
+If `pycountry` is installed, `country` falls back to the ISO country name when the geocoder has none.
+
+## Web app settings
+
+| Variable | Effect |
+|---|---|
+| `FLASK_DEBUG` | Set to `1`, `true` or `yes` to turn on Flask debug mode. Off by default; never enable it on a public host. |
+| `WEBHOOK_SECRET` | Shared secret for `POST /webhook`. Callers must send it in the `X-Webhook-Secret` header. If it is unset, the webhook returns 503. |
+
+```bash
+WEBHOOK_SECRET=change-me python3 webapp.py
+curl -X POST localhost:5000/webhook -H 'X-Webhook-Secret: change-me' \
+     -H 'Content-Type: application/json' -d '{"caller": "+447911123456"}'
+```
 
 ## Layout
 
