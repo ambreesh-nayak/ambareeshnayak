@@ -5,7 +5,8 @@ from phonenumbers_example import analyze
 def test_e164_uk_mobile():
     r = analyze('+447911123456')
     assert r.get('is_valid') is True
-    assert r.get('country') and 'Guernsey' in r.get('country') or 'United Kingdom' in r.get('country')
+    country = r.get('country')
+    assert country and ('Guernsey' in country or 'United Kingdom' in country)
 
 
 def test_local_us_with_region():
