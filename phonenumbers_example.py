@@ -1,6 +1,19 @@
 import phonenumbers
 from phonenumbers import geocoder, carrier, timezone, NumberParseException, PhoneNumberFormat, format_number
 
+try:
+    import pycountry  # optional: fills in a country name when the geocoder has none
+except ImportError:
+    pycountry = None
+
+
+def _country_from_region(region):
+    """Return the ISO country name for a region code, or "" if unknown."""
+    if not region or pycountry is None:
+        return ""
+    country = pycountry.countries.get(alpha_2=region.upper())
+    return country.name if country else ""
+
 
 def analyze(number_str, region=None):
     try:
@@ -25,12 +38,16 @@ def analyze(number_str, region=None):
     }
     number_type_name = TYPE_MAP.get(number_type_val, str(number_type_val))
 
+    region = phonenumbers.region_code_for_number(num)
+    country = geocoder.description_for_number(num, "en") or _country_from_region(region)
+
     return {
         "input": number_str,
         "e164": format_number(num, PhoneNumberFormat.E164),
         "international": format_number(num, PhoneNumberFormat.INTERNATIONAL),
         "national": format_number(num, PhoneNumberFormat.NATIONAL),
-        "country": geocoder.description_for_number(num, "en"),
+        "region": region,
+        "country": country,
         "is_possible": phonenumbers.is_possible_number(num),
         "is_valid": phonenumbers.is_valid_number(num),
         "type": number_type_name,
