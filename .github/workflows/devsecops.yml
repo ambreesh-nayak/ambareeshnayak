@@ -1,0 +1,169 @@
+name: devsecops-pipeline
+
+# Seven security checks plus unit tests run on every push and pull request
+# that touches the notes API. The release gate only passes when all of them do.
+
+on:
+  push:
+    paths:
+      - "devsecops-pipeline/**"
+      - ".github/workflows/devsecops.yml"
+  pull_request:
+    paths:
+      - "devsecops-pipeline/**"
+      - ".github/workflows/devsecops.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devsecops-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_DIR: devsecops-pipeline
+  PYTHON_VERSION: "3.13"
+  GITLEAKS_VERSION: "8.30.1"
+  HADOLINT_IMAGE: hadolint/hadolint:v2.16.1
+  TRIVY_IMAGE: aquasec/trivy:0.77.0
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: devsecops-pipeline } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "${{ env.PYTHON_VERSION }}" }
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+
+  # 1. Secrets: scan the full git history for committed credentials.
+  secrets-gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Install gitleaks (checksum verified)
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          file="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "$base/$file"
+          curl -sSfLO "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          sha256sum --check --ignore-missing "gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          tar -xzf "$file" gitleaks
+      - run: ./gitleaks git --redact --verbose --no-banner --exit-code 1 .
+
+  # 2. SAST: Bandit, Python-specific security linter. Medium+ severity fails.
+  sast-bandit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: devsecops-pipeline } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "${{ env.PYTHON_VERSION }}" }
+      - run: pip install bandit==1.9.4
+      - run: bandit -r app wsgi.py --severity-level medium --confidence-level medium
+
+  # 3. SAST: Semgrep rule packs for Python, Flask and hard-coded secrets.
+  sast-semgrep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: devsecops-pipeline } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "${{ env.PYTHON_VERSION }}" }
+      - run: pip install semgrep==1.189.0
+      - run: semgrep scan --config p/python --config p/flask --config p/secrets --error --metrics=off .
+
+  # 4. SAST: CodeQL dataflow analysis. Results go to the Security tab, and any
+  #    error-level finding fails the job.
+  sast-codeql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: python
+          build-mode: none
+          queries: security-extended
+          config: |
+            paths: [devsecops-pipeline]
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with: { output: sarif-results }
+      - name: Fail on error-level findings
+        run: |
+          count=$(jq '[.runs[].results[] | select(.level == "error")] | length' sarif-results/*.sarif)
+          echo "CodeQL error-level findings: $count"
+          test "$count" -eq 0
+
+  # 5. SCA: pip-audit checks pinned dependencies against known CVEs.
+  deps-pip-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: devsecops-pipeline } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "${{ env.PYTHON_VERSION }}" }
+      - run: pip install pip-audit==2.10.1
+      - run: pip-audit --strict -r requirements.txt -r requirements-dev.txt
+
+  # 6. IaC: Hadolint lints the Dockerfile for insecure or fragile patterns.
+  dockerfile-hadolint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker run --rm -i "$HADOLINT_IMAGE" hadolint --failure-threshold warning - < "$APP_DIR/Dockerfile"
+
+  # 7. Container: build the image and scan it with Trivy. Fixable HIGH and
+  #    CRITICAL vulnerabilities fail the job.
+  container-trivy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker build -t notes-api:ci "$APP_DIR"
+      - name: Trivy image scan
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
+            image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress notes-api:ci
+      - name: Smoke test the container
+        run: |
+          # Throwaway key generated per run, so nothing secret-looking is committed.
+          export NOTES_API_KEY="$(openssl rand -hex 24)"
+          docker run -d --name notes -p 8000:8000 -e NOTES_API_KEY notes-api:ci
+          for i in $(seq 1 20); do curl -sf localhost:8000/health && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/notes)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "X-API-Key: ${NOTES_API_KEY}" localhost:8000/notes)" = 200
+
+  release-gate:
+    needs:
+      - unit-tests
+      - secrets-gitleaks
+      - sast-bandit
+      - sast-semgrep
+      - sast-codeql
+      - deps-pip-audit
+      - dockerfile-hadolint
+      - container-trivy
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "All tests and security checks passed. This build may be released."
