@@ -11,7 +11,7 @@
       <h1>Phone Number Analyzer</h1>
       <form action="/analyze" method="post">
         <label>Phone number
-          <input name="number" placeholder="+447911123456 or 202-555-0125" required>
+          <input name="number" placeholder="+12025550123 or 202-555-0125" required>
         </label>
         <label>Region (optional, e.g. US, GB)
           <input name="region" placeholder="US">
@@ -24,16 +24,16 @@
       <section class="samples">
         <h2>Samples</h2>
         <ul>
-          <li>+447911123456</li>
-          <li>+918765432109</li>
+          <li>+12025550123 (fictional US sample)</li>
           <li>202-555-0125 (use region: US)</li>
         </ul>
       </section>
 
       <section class="api">
         <h2>API</h2>
-        <p>POST JSON to <code>/api/analyze</code> with <code>{"number":"+447...","region":"US"}</code></p>
+        <p>POST JSON to <code>/api/analyze</code> with <code>{"number":"+12025550123","region":"US"}</code></p>
       </section>
     </main>
   </body>
 </html>
+
