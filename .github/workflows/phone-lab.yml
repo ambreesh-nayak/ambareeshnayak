@@ -1,0 +1,30 @@
+name: Three-tier synthetic lab
+on:
+  pull_request:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+jobs:
+  compose-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Configure disposable database credentials
+        run: |
+          admin_secret=$(openssl rand -hex 24)
+          app_secret=$(openssl rand -hex 24)
+          echo "::add-mask::$admin_secret"
+          echo "::add-mask::$app_secret"
+          echo "PHONE_ADMIN_PASSWORD=$admin_secret" >> "$GITHUB_ENV"
+          echo "PHONE_DB_PASSWORD=$app_secret" >> "$GITHUB_ENV"
+      - name: Build and verify the local lab
+        run: |
+          docker compose -f compose.lab.yml up --build -d
+          bash lab/smoke.sh
+      - name: Clean up the disposable lab
+        if: always()
+        run: docker compose -f compose.lab.yml down --volumes

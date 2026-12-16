@@ -1,0 +1,49 @@
+services:
+  web:
+    image: nginx:1.31.11-alpine
+    ports:
+      - "127.0.0.1:8088:8080"
+    volumes:
+      - ./lab/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./lab/index.html:/usr/share/nginx/html/index.html:ro
+      - ./lab/lab.js:/usr/share/nginx/html/lab.js:ro
+    networks: [front]
+    depends_on: [api]
+  api:
+    build:
+      context: .
+      dockerfile: lab/api.Dockerfile
+    environment:
+      PHONE_DB_HOST: db
+      PHONE_DB_PASSWORD: ${PHONE_DB_PASSWORD:?set a local lab app password}
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [front, data]
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_USER: phone_admin
+      POSTGRES_DB: phone_lab
+      POSTGRES_PASSWORD: ${PHONE_ADMIN_PASSWORD:?set a local lab admin password}
+      PHONE_DB_PASSWORD: ${PHONE_DB_PASSWORD:?set a local lab app password}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U phone_admin -d phone_lab"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+    volumes:
+      - phone-data:/var/lib/postgresql/data
+      - ./lab/db-init.sh:/docker-entrypoint-initdb.d/10-phone-lab.sh:ro
+    networks: [data]
+networks:
+  front:
+  data:
+    internal: true
+volumes:
+  phone-data:
